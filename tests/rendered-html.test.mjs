@@ -37,9 +37,13 @@ test("server-renders the bouquet gallery shell", async () => {
 });
 
 test("keeps product catalogs and runtime constraints explicit", async () => {
-  const [catalog, scene, app, packageJson] = await Promise.all([
+  const [catalog, placement, scene, app, packageJson] = await Promise.all([
     readFile(
       new URL("../app/bouquet-builder/catalog.ts", import.meta.url),
+      "utf8",
+    ),
+    readFile(
+      new URL("../app/bouquet-builder/placement.ts", import.meta.url),
       "utf8",
     ),
     readFile(
@@ -55,6 +59,13 @@ test("keeps product catalogs and runtime constraints explicit", async () => {
 
   assert.equal((catalog.match(/availableInSlice:/g) ?? []).length, 12);
   assert.equal((catalog.match(/previewClass:/g) ?? []).length, 6);
+  assert.equal((catalog.match(/wrapping:/g) ?? []).length, 6);
+  assert.match(catalog, /basePosition:/);
+  assert.match(catalog, /crownPosition:/);
+  assert.match(placement, /collisionRadius/);
+  assert.match(placement, /profile\.spacing/);
+  assert.match(scene, /function WrappingPaper/);
+  assert.match(scene, /flatShading/);
   assert.match(scene, /instancedMesh/);
   assert.match(scene, /frameloop="demand"/);
   assert.match(scene, /webglcontextlost/);

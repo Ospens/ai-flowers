@@ -180,8 +180,8 @@ function Editor({
 
   const total = items.reduce((sum, item) => sum + item.quantity, 0);
   const placements = useMemo(
-    () => createPlacements(preset, items),
-    [items, preset],
+    () => createPlacements(preset, items, size),
+    [items, preset, size],
   );
   const activeItems = items.filter((item) => item.quantity > 0);
   const summary = useMemo(() => formatComposition(items), [items]);
@@ -274,7 +274,10 @@ function Editor({
               </div>
             }
           >
-            <BouquetCanvas placements={placements} />
+            <BouquetCanvas
+              placements={placements}
+              wrapping={preset.wrapping}
+            />
           </Suspense>
           <div className="gesture-hint" aria-hidden="true">
             <span>↻</span>

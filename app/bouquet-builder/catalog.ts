@@ -233,45 +233,50 @@ function makeSlots(seed: number, silhouette: Silhouette): PlacementSlot[] {
   return Array.from({ length: 60 }, (_, index) => {
     const t = index / 59;
     const angle = index * 2.399963 + seeded(seed, index) * 0.25;
-    let radius = Math.sqrt(t) * 1.16;
+    const radius = Math.sqrt(t);
     let x = Math.cos(angle) * radius;
-    let z = Math.sin(angle) * radius * 0.64;
-    let y = (1 - t) * 0.12;
+    let z = Math.sin(angle) * radius * 0.82;
+    let y = 1 + (1 - t) * 0.04;
     let scale = 0.9 + seeded(seed + 11, index) * 0.18;
 
     if (silhouette === "airy") {
-      radius *= 1.15;
-      x *= 1.12;
-      y += seeded(seed + 21, index) * 0.5;
+      x *= 1.22;
+      z *= 1.18;
+      y += seeded(seed + 21, index) * 0.22;
       scale *= 0.92 + seeded(seed + 22, index) * 0.24;
     } else if (silhouette === "romantic") {
-      radius *= 0.88;
-      x *= 0.9;
-      y += (1 - t) * 0.2;
+      x *= 0.79;
+      z *= 0.81;
+      y += (1 - t) * 0.08;
       scale *= 1.05;
     } else if (silhouette === "meadow") {
-      z *= 0.78;
-      y += seeded(seed + 31, index) * 0.72;
+      z *= 0.9;
+      y += seeded(seed + 31, index) * 0.3;
       scale *= 0.83 + seeded(seed + 32, index) * 0.28;
     } else if (silhouette === "asymmetric") {
-      x = x * 1.12 + t * 0.72;
-      y += Math.max(0, x) * 0.22;
-      z *= 0.8;
+      x = x * 1.15 + t * 0.42;
+      y += Math.max(0, x) * 0.11;
+      z *= 0.92;
     } else if (silhouette === "mono") {
-      radius *= 0.82;
-      x *= 0.9;
+      x *= 0.74;
+      z *= 0.75;
       scale *= 1.04;
     }
+
+    const baseAngle =
+      angle * 0.62 + (seeded(seed + 51, index) - 0.5) * 0.34;
+    const baseRadius = 0.22 * Math.sqrt(t);
 
     return {
       id: `${silhouette}-${index}`,
       preferredRoles: roles[index % roles.length],
-      position: [x, y, z],
-      rotation: [
-        (seeded(seed + 41, index) - 0.5) * 0.12,
-        angle,
-        (seeded(seed + 42, index) - 0.5) * 0.12,
+      basePosition: [
+        Math.cos(baseAngle) * baseRadius,
+        (seeded(seed + 52, index) - 0.5) * 0.045,
+        Math.sin(baseAngle) * baseRadius,
       ],
+      crownPosition: [x, y, z],
+      heading: angle + (seeded(seed + 41, index) - 0.5) * 0.38,
       scale,
       priority: index,
     };
@@ -301,6 +306,15 @@ export const presetCatalog: BouquetPreset[] = [
     seed: 104,
     defaultItems: items(7, 3, 5, 4),
     slots: makeSlots(104, "round"),
+    wrapping: {
+      shape: "round",
+      primaryColor: "#c7ad8c",
+      secondaryColor: "#dfceb4",
+      ribbonColor: "#715344",
+      height: 1.54,
+      flare: 0.94,
+      rotation: 0.12,
+    },
   },
   {
     id: "airy",
@@ -310,6 +324,15 @@ export const presetCatalog: BouquetPreset[] = [
     seed: 208,
     defaultItems: items(5, 2, 8, 6, "cream", "green"),
     slots: makeSlots(208, "airy"),
+    wrapping: {
+      shape: "airy",
+      primaryColor: "#c5b18f",
+      secondaryColor: "#e2d5bd",
+      ribbonColor: "#65775f",
+      height: 1.48,
+      flare: 1.02,
+      rotation: -0.08,
+    },
   },
   {
     id: "romantic",
@@ -319,6 +342,15 @@ export const presetCatalog: BouquetPreset[] = [
     seed: 307,
     defaultItems: items(6, 4, 5, 3, "blush", "pink"),
     slots: makeSlots(307, "romantic"),
+    wrapping: {
+      shape: "round",
+      primaryColor: "#d7b7ae",
+      secondaryColor: "#ead5ca",
+      ribbonColor: "#8b5c64",
+      height: 1.58,
+      flare: 0.96,
+      rotation: 0.18,
+    },
   },
   {
     id: "meadow",
@@ -328,6 +360,15 @@ export const presetCatalog: BouquetPreset[] = [
     seed: 411,
     defaultItems: items(4, 1, 11, 6, "yellow", "white"),
     slots: makeSlots(411, "meadow"),
+    wrapping: {
+      shape: "airy",
+      primaryColor: "#b7ad86",
+      secondaryColor: "#ddd4b5",
+      ribbonColor: "#6d744e",
+      height: 1.45,
+      flare: 1,
+      rotation: -0.16,
+    },
   },
   {
     id: "asymmetric",
@@ -337,6 +378,15 @@ export const presetCatalog: BouquetPreset[] = [
     seed: 509,
     defaultItems: items(6, 2, 6, 7, "coral", "lilac"),
     slots: makeSlots(509, "asymmetric"),
+    wrapping: {
+      shape: "asymmetric",
+      primaryColor: "#bca48d",
+      secondaryColor: "#dfcbb7",
+      ribbonColor: "#704d43",
+      height: 1.6,
+      flare: 1.06,
+      rotation: 0.24,
+    },
   },
   {
     id: "mono",
@@ -346,5 +396,14 @@ export const presetCatalog: BouquetPreset[] = [
     seed: 613,
     defaultItems: items(12, 0, 2, 3, "red"),
     slots: makeSlots(613, "mono"),
+    wrapping: {
+      shape: "round",
+      primaryColor: "#b99e83",
+      secondaryColor: "#d9c5ad",
+      ribbonColor: "#713c45",
+      height: 1.56,
+      flare: 0.88,
+      rotation: 0.04,
+    },
   },
 ];

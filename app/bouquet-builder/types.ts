@@ -33,10 +33,21 @@ export interface BouquetItem {
 export interface PlacementSlot {
   id: string;
   preferredRoles: FlowerRole[];
-  position: [number, number, number];
-  rotation: [number, number, number];
+  basePosition: [number, number, number];
+  crownPosition: [number, number, number];
+  heading: number;
   scale: number;
   priority: number;
+}
+
+export interface BouquetWrapping {
+  shape: "round" | "airy" | "asymmetric";
+  primaryColor: string;
+  secondaryColor: string;
+  ribbonColor: string;
+  height: number;
+  flare: number;
+  rotation: number;
 }
 
 export interface BouquetPreset {
@@ -47,6 +58,7 @@ export interface BouquetPreset {
   seed: number;
   defaultItems: BouquetItem[];
   slots: PlacementSlot[];
+  wrapping: BouquetWrapping;
 }
 
 export interface PlantPlacement {
@@ -54,6 +66,7 @@ export interface PlantPlacement {
   speciesId: string;
   colorId: string;
   position: [number, number, number];
-  rotation: [number, number, number];
+  quaternion: [number, number, number, number];
   scale: number;
+  stemScale: number;
 }

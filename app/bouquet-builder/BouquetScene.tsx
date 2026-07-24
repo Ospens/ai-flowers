@@ -4,7 +4,6 @@ import { OrbitControls } from "@react-three/drei";
 import { Canvas, useThree } from "@react-three/fiber";
 import {
   Component,
-  type ErrorInfo,
   type ReactNode,
   useLayoutEffect,
   useMemo,
@@ -13,7 +12,7 @@ import {
 } from "react";
 import * as THREE from "three";
 import { speciesById } from "./catalog";
-import type { PlantPlacement } from "./types";
+import type { BouquetWrapping, PlantPlacement } from "./types";
 
 type PartKind = "stem" | "leaf" | "petal" | "floret" | "berry";
 
@@ -61,32 +60,44 @@ function InstancedPart({
   useLayoutEffect(() => {
     if (!mesh.current) return;
 
-    const parent = new THREE.Matrix4();
-    const local = new THREE.Matrix4();
     const result = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion();
+    const placementQuaternion = new THREE.Quaternion();
     const localQuaternion = new THREE.Quaternion();
-    const vector = new THREE.Vector3();
+    const worldQuaternion = new THREE.Quaternion();
+    const worldPosition = new THREE.Vector3();
+    const localPosition = new THREE.Vector3();
+    const instanceScale = new THREE.Vector3();
+    const basePosition = new THREE.Vector3();
     let instance = 0;
 
     for (const placement of placements) {
-      quaternion.setFromEuler(new THREE.Euler(...placement.rotation));
-      parent.compose(
-        vector.set(...placement.position),
-        quaternion,
-        new THREE.Vector3(placement.scale, placement.scale, placement.scale),
-      );
+      placementQuaternion.set(...placement.quaternion);
+      basePosition.set(...placement.position);
 
       for (const part of parts) {
         localQuaternion.setFromEuler(
           new THREE.Euler(...(part.rotation ?? [0, 0, 0])),
         );
-        local.compose(
-          new THREE.Vector3(...part.position),
-          localQuaternion,
-          new THREE.Vector3(...(part.scale ?? [1, 1, 1])),
+        worldQuaternion
+          .copy(placementQuaternion)
+          .multiply(localQuaternion);
+        localPosition
+          .set(
+            part.position[0] * placement.scale,
+            part.position[1] * placement.stemScale,
+            part.position[2] * placement.scale,
+          )
+          .applyQuaternion(placementQuaternion);
+        worldPosition.copy(basePosition).add(localPosition);
+
+        const partScale = part.scale ?? [1, 1, 1];
+        instanceScale.set(
+          partScale[0] * placement.scale,
+          partScale[1] *
+            (kind === "stem" ? placement.stemScale : placement.scale),
+          partScale[2] * placement.scale,
         );
-        result.multiplyMatrices(parent, local);
+        result.compose(worldPosition, worldQuaternion, instanceScale);
         mesh.current.setMatrixAt(instance, result);
         instance += 1;
       }
@@ -96,7 +107,7 @@ function InstancedPart({
     mesh.current.instanceMatrix.needsUpdate = true;
     mesh.current.computeBoundingSphere();
     invalidate();
-  }, [invalidate, parts, placements]);
+  }, [invalidate, kind, parts, placements]);
 
   return (
     <instancedMesh ref={mesh} args={[undefined, undefined, count]} castShadow>
@@ -280,7 +291,124 @@ function FlowerBatch({
   );
 }
 
-function BouquetContents({ placements }: { placements: PlantPlacement[] }) {
+function WrappingPaper({ wrapping }: { wrapping: BouquetWrapping }) {
+  const lean =
+    wrapping.shape === "asymmetric"
+      ? 0.075
+      : wrapping.shape === "airy"
+        ? -0.025
+        : 0;
+  const panelHeight =
+    wrapping.shape === "asymmetric"
+      ? [1, 1.08, 0.94]
+      : wrapping.shape === "airy"
+        ? [1.04, 0.96, 1.02]
+        : [1, 1.02, 0.98];
+
+  return (
+    <group
+      position={[0, 0.36, 0]}
+      rotation={[0, wrapping.rotation, lean]}
+    >
+      <mesh castShadow receiveShadow>
+        <cylinderGeometry
+          args={[
+            wrapping.flare * 0.82,
+            0.3,
+            wrapping.height * 0.96,
+            7,
+            2,
+            true,
+          ]}
+        />
+        <meshStandardMaterial
+          color={wrapping.secondaryColor}
+          roughness={0.98}
+          metalness={0}
+          side={THREE.DoubleSide}
+          flatShading
+        />
+      </mesh>
+
+      {[0, 1, 2].map((panel) => (
+        <mesh
+          key={panel}
+          castShadow
+          receiveShadow
+          rotation={[0, panel * ((Math.PI * 2) / 3) + panel * 0.09, 0]}
+          scale={[1, panelHeight[panel], 1]}
+        >
+          <cylinderGeometry
+            args={[
+              wrapping.flare * (1.01 + panel * 0.018),
+              0.315 + panel * 0.008,
+              wrapping.height,
+              5,
+              2,
+              true,
+              -1.48,
+              2.82,
+            ]}
+          />
+          <meshStandardMaterial
+            color={
+              panel === 1
+                ? wrapping.secondaryColor
+                : wrapping.primaryColor
+            }
+            roughness={0.96}
+            metalness={0}
+            side={THREE.DoubleSide}
+            flatShading
+            polygonOffset
+            polygonOffsetFactor={-panel - 1}
+          />
+        </mesh>
+      ))}
+
+      <mesh position={[0, -0.13, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.355, 0.07, 8, 32]} />
+        <meshStandardMaterial
+          color={wrapping.ribbonColor}
+          roughness={0.88}
+          metalness={0}
+        />
+      </mesh>
+      <mesh
+        position={[0.3, -0.29, 0.04]}
+        rotation={[0.12, 0.2, -0.72]}
+        castShadow
+      >
+        <boxGeometry args={[0.54, 0.13, 0.055]} />
+        <meshStandardMaterial
+          color={wrapping.ribbonColor}
+          roughness={0.9}
+          metalness={0}
+        />
+      </mesh>
+      <mesh
+        position={[-0.29, -0.29, -0.02]}
+        rotation={[-0.1, -0.15, 0.7]}
+        castShadow
+      >
+        <boxGeometry args={[0.54, 0.13, 0.055]} />
+        <meshStandardMaterial
+          color={wrapping.ribbonColor}
+          roughness={0.9}
+          metalness={0}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function BouquetContents({
+  placements,
+  wrapping,
+}: {
+  placements: PlantPlacement[];
+  wrapping: BouquetWrapping;
+}) {
   const groups = useMemo(() => {
     const result = new Map<string, PlantPlacement[]>();
     for (const placement of placements) {
@@ -316,20 +444,7 @@ function BouquetContents({ placements }: { placements: PlantPlacement[] }) {
           );
         })}
 
-        <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
-          <coneGeometry args={[0.9, 1.55, 36, 1, true]} />
-          <meshStandardMaterial
-            color="#c9b499"
-            roughness={0.92}
-            side={THREE.DoubleSide}
-            transparent
-            opacity={0.82}
-          />
-        </mesh>
-        <mesh position={[0, 0.48, 0]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.49, 0.065, 8, 36]} />
-          <meshStandardMaterial color="#6b4d3d" roughness={0.85} />
-        </mesh>
+        <WrappingPaper wrapping={wrapping} />
       </group>
 
       <mesh position={[0, -1.22, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -362,7 +477,7 @@ class CanvasBoundary extends Component<
     return { failed: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo) {
+  componentDidCatch() {
     this.props.onError();
   }
 
@@ -373,8 +488,10 @@ class CanvasBoundary extends Component<
 
 export function BouquetCanvas({
   placements,
+  wrapping,
 }: {
   placements: PlantPlacement[];
+  wrapping: BouquetWrapping;
 }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -428,7 +545,7 @@ export function BouquetCanvas({
           );
         }}
       >
-        <BouquetContents placements={placements} />
+        <BouquetContents placements={placements} wrapping={wrapping} />
       </Canvas>
     </CanvasBoundary>
   );

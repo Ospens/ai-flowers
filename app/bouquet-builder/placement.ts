@@ -3,7 +3,9 @@ import type {
   BouquetItem,
   BouquetPreset,
   BouquetSize,
+  FlowerSpecies,
   PlantPlacement,
+  PlacementSlot,
 } from "./types";
 
 const targetMass: Record<BouquetSize, number> = {
@@ -74,37 +76,190 @@ export function scaleItemsForSize(
 export function createPlacements(
   preset: BouquetPreset,
   items: BouquetItem[],
+  size: BouquetSize,
 ): PlantPlacement[] {
-  const used = new Set<string>();
-  const placements: PlantPlacement[] = [];
-
-  for (const item of items.filter((entry) => entry.quantity > 0)) {
-    const species = speciesById[item.speciesId];
-    const matching = preset.slots
-      .filter((slot) => !used.has(slot.id))
-      .sort((a, b) => {
-        const aMatch = a.preferredRoles.some((role) =>
-          species.roles.includes(role),
-        );
-        const bMatch = b.preferredRoles.some((role) =>
-          species.roles.includes(role),
-        );
-        return Number(bMatch) - Number(aMatch) || a.priority - b.priority;
-      });
-
-    for (let index = 0; index < item.quantity; index += 1) {
-      const slot = matching[index];
-      if (!slot) break;
-      used.add(slot.id);
-      placements.push({
-        id: `${item.speciesId}-${item.colorId}-${slot.id}`,
-        speciesId: item.speciesId,
-        colorId: item.colorId,
-        position: slot.position,
-        rotation: slot.rotation,
-        scale: slot.scale * species.defaultScale,
-      });
+  const sizeProfile: Record<
+    BouquetSize,
+    {
+      baseSpread: number;
+      crownSpread: number;
+      height: number;
+      plantScale: number;
+      spacing: number;
     }
+  > = {
+    S: {
+      baseSpread: 0.82,
+      crownSpread: 1.16,
+      height: 2.18,
+      plantScale: 0.94,
+      spacing: 0.9,
+    },
+    M: {
+      baseSpread: 1,
+      crownSpread: 1.42,
+      height: 2.34,
+      plantScale: 1,
+      spacing: 1,
+    },
+    L: {
+      baseSpread: 1.2,
+      crownSpread: 1.68,
+      height: 2.5,
+      plantScale: 1.04,
+      spacing: 1.08,
+    },
+  };
+
+  type PlantInstance = {
+    item: BouquetItem;
+    species: FlowerSpecies;
+    instanceIndex: number;
+  };
+
+  type Candidate = {
+    slot: PlacementSlot;
+    base: [number, number, number];
+    crown: [number, number, number];
+  };
+
+  type OccupiedCrown = {
+    position: [number, number, number];
+    radius: number;
+  };
+
+  const profile = sizeProfile[size];
+  const instances: PlantInstance[] = items
+    .filter((entry) => entry.quantity > 0)
+    .flatMap((item) => {
+      const species = speciesById[item.speciesId];
+      if (!species) return [];
+      return Array.from({ length: item.quantity }, (_, instanceIndex) => ({
+        item,
+        species,
+        instanceIndex,
+      }));
+    })
+    .sort((a, b) => {
+      const roleRank = (species: FlowerSpecies) => {
+        if (species.roles.includes("focal")) return 0;
+        if (species.roles.includes("body")) return 1;
+        if (species.roles.includes("linear")) return 2;
+        if (species.roles.includes("greenery")) return 3;
+        return 4;
+      };
+
+      return (
+        roleRank(a.species) - roleRank(b.species) ||
+        b.species.visualWeight - a.species.visualWeight ||
+        a.item.speciesId.localeCompare(b.item.speciesId) ||
+        a.instanceIndex - b.instanceIndex
+      );
+    });
+
+  const candidates: Candidate[] = preset.slots.map((slot) => ({
+    slot,
+    base: [
+      slot.basePosition[0] * profile.baseSpread,
+      slot.basePosition[1],
+      slot.basePosition[2] * profile.baseSpread,
+    ],
+    crown: [
+      slot.crownPosition[0] * profile.crownSpread,
+      slot.crownPosition[1] * profile.height,
+      slot.crownPosition[2] * profile.crownSpread,
+    ],
+  }));
+
+  const used = new Set<string>();
+  const occupied: OccupiedCrown[] = [];
+  const placements: PlantPlacement[] = [];
+  const up = { x: 0, y: 1, z: 0 };
+
+  for (const instance of instances) {
+    const collisionRadius =
+      (0.16 + Math.sqrt(instance.species.visualWeight) * 0.22) *
+      instance.species.defaultScale;
+    const available = candidates.filter(
+      (candidate) => !used.has(candidate.slot.id),
+    );
+    if (available.length === 0) break;
+
+    const selected = [...available].sort((a, b) => {
+      const score = (candidate: Candidate) => {
+        const roleMatches = candidate.slot.preferredRoles.some((role) =>
+          instance.species.roles.includes(role),
+        );
+        const overlap = occupied.reduce((total, neighbor) => {
+          const dx = candidate.crown[0] - neighbor.position[0];
+          const dy = (candidate.crown[1] - neighbor.position[1]) * 0.72;
+          const dz = candidate.crown[2] - neighbor.position[2];
+          const distance = Math.hypot(dx, dy, dz);
+          const required =
+            (collisionRadius + neighbor.radius) * profile.spacing;
+          return total + Math.max(0, required - distance) ** 2;
+        }, 0);
+
+        return (
+          (roleMatches ? 0 : 24) +
+          overlap * 120 +
+          candidate.slot.priority * 0.012
+        );
+      };
+
+      return score(a) - score(b) || a.slot.priority - b.slot.priority;
+    })[0];
+
+    used.add(selected.slot.id);
+    occupied.push({
+      position: selected.crown,
+      radius: collisionRadius,
+    });
+
+    const dx = selected.crown[0] - selected.base[0];
+    const dy = selected.crown[1] - selected.base[1];
+    const dz = selected.crown[2] - selected.base[2];
+    const length = Math.max(0.001, Math.hypot(dx, dy, dz));
+    const direction = { x: dx / length, y: dy / length, z: dz / length };
+    const cross = {
+      x: up.y * direction.z - up.z * direction.y,
+      y: up.z * direction.x - up.x * direction.z,
+      z: up.x * direction.y - up.y * direction.x,
+    };
+    const dot = up.x * direction.x + up.y * direction.y + up.z * direction.z;
+    const baseQuaternion: [number, number, number, number] = [
+      cross.x,
+      cross.y,
+      cross.z,
+      1 + dot,
+    ];
+    const quaternionLength = Math.hypot(...baseQuaternion);
+    const normalizedQuaternion = baseQuaternion.map(
+      (value) => value / Math.max(quaternionLength, 0.001),
+    ) as [number, number, number, number];
+    const [qx, qy, qz, qw] = normalizedQuaternion;
+    const halfHeading = selected.slot.heading / 2;
+    const headingSin = Math.sin(halfHeading);
+    const headingCos = Math.cos(halfHeading);
+    const orientedQuaternion: [number, number, number, number] = [
+      qx * headingCos - qz * headingSin,
+      qw * headingSin + qy * headingCos,
+      qx * headingSin + qz * headingCos,
+      qw * headingCos - qy * headingSin,
+    ];
+
+    placements.push({
+      id: `${instance.item.speciesId}-${instance.item.colorId}-${selected.slot.id}`,
+      speciesId: instance.item.speciesId,
+      colorId: instance.item.colorId,
+      position: selected.base,
+      quaternion: orientedQuaternion,
+      scale:
+        selected.slot.scale *
+        instance.species.defaultScale *
+        profile.plantScale,
+      stemScale: length / 2.3,
+    });
   }
 
   return placements;
