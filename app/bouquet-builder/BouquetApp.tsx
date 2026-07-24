@@ -29,6 +29,80 @@ const sizeLabels: Record<BouquetSize, string> = {
   L: "Пышный",
 };
 
+type PreviewFlower = {
+  angle: number;
+  length: number;
+  scale: number;
+  tone: number;
+  kind: "rose" | "hydrangea" | "filler" | "greenery";
+};
+
+const basePreviewFlowers: PreviewFlower[] = [
+  { angle: -34, length: 128, scale: 0.68, tone: 3, kind: "filler" },
+  { angle: -27, length: 146, scale: 0.82, tone: 0, kind: "rose" },
+  { angle: -20, length: 157, scale: 0.78, tone: 2, kind: "greenery" },
+  { angle: -13, length: 166, scale: 0.92, tone: 1, kind: "rose" },
+  { angle: -6, length: 173, scale: 0.94, tone: 0, kind: "hydrangea" },
+  { angle: 0, length: 178, scale: 1.04, tone: 1, kind: "rose" },
+  { angle: 6, length: 173, scale: 0.94, tone: 0, kind: "hydrangea" },
+  { angle: 13, length: 166, scale: 0.92, tone: 1, kind: "rose" },
+  { angle: 20, length: 157, scale: 0.78, tone: 2, kind: "greenery" },
+  { angle: 27, length: 146, scale: 0.82, tone: 0, kind: "rose" },
+  { angle: 34, length: 128, scale: 0.68, tone: 3, kind: "filler" },
+];
+
+function getPreviewFlowers(index: number): PreviewFlower[] {
+  return basePreviewFlowers.map((flower) => {
+    if (index === 1) {
+      return {
+        ...flower,
+        angle: flower.angle * 1.16,
+        length: flower.length + (Math.abs(flower.angle) < 10 ? 12 : 2),
+        scale: flower.scale * 0.88,
+      };
+    }
+    if (index === 2) {
+      return {
+        ...flower,
+        angle: flower.angle * 0.84,
+        length: flower.length - 3,
+        scale: flower.scale * 1.1,
+      };
+    }
+    if (index === 3) {
+      return {
+        ...flower,
+        angle: flower.angle * 0.9,
+        length: flower.length + (34 - Math.abs(flower.angle)) * 0.45,
+        scale: flower.scale * 0.76,
+        kind:
+          flower.kind === "rose" || flower.kind === "hydrangea"
+            ? "filler"
+            : flower.kind,
+      };
+    }
+    if (index === 4) {
+      return {
+        ...flower,
+        angle: flower.angle * 1.06 + 7,
+        length: flower.length + flower.angle * 0.32,
+        scale: flower.scale * 0.94,
+      };
+    }
+    if (index === 5) {
+      return {
+        ...flower,
+        angle: flower.angle * 0.72,
+        length: flower.length - 5,
+        scale: flower.scale * 1.02,
+        tone: 0,
+        kind: "rose",
+      };
+    }
+    return flower;
+  });
+}
+
 function FloralPreview({
   className,
   index,
@@ -36,29 +110,33 @@ function FloralPreview({
   className: string;
   index: number;
 }) {
+  const flowers = getPreviewFlowers(index);
+
   return (
     <div className={`floral-preview ${className}`} aria-hidden="true">
-      <span className="preview-stem preview-stem-a" />
-      <span className="preview-stem preview-stem-b" />
-      <span className="preview-stem preview-stem-c" />
-      {Array.from({ length: 9 }, (_, dot) => (
+      <span className="preview-bouquet-shadow" />
+      {flowers.map((flower, flowerIndex) => (
         <span
-          key={dot}
-          className={`preview-bloom bloom-${(dot + index) % 4}`}
+          key={`${flower.angle}-${flowerIndex}`}
+          className={`preview-flower preview-kind-${flower.kind} bloom-${flower.tone}`}
           style={
             {
-              "--dot": dot,
-              "--angle": `${dot * 40}deg`,
-              "--bloom-scale": 0.72 + dot * 0.025,
-              "--airy-scale": 0.45 + dot * 0.021,
-              "--romantic-scale": 0.88 + dot * 0.018,
-              "--meadow-scale": 0.35 + dot * 0.014,
-              "--asymmetric-lift": `${dot * 3}px`,
+              "--stem-angle": `${flower.angle}deg`,
+              "--stem-length": `${flower.length}px`,
+              "--flower-scale": flower.scale,
+              "--preview-layer": 20 - Math.round(Math.abs(flower.angle)),
             } as React.CSSProperties
           }
-        />
+        >
+          <span className="preview-leaf preview-leaf-left" />
+          <span className="preview-leaf preview-leaf-right" />
+          <span className="preview-bloom" />
+        </span>
       ))}
-      <span className="preview-wrap" />
+      <span className="preview-wrap">
+        <span className="preview-wrap-fold" />
+        <span className="preview-ribbon" />
+      </span>
     </div>
   );
 }
